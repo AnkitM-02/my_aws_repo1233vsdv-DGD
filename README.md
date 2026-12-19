@@ -27,4 +27,4 @@ Open the local URL printed by Vite (usually `http://localhost:5173`). To make a 
 2. Add an edit mode for tasks.
 3. Split the header, form, filters, and task list into components.
 4. Add dark mode with a toggle.
-5. Deploy by setting the hosting app's root directory to `react-practice` and output directory to `dist`.
+5. Deploy with the hosting app's root directory set to this repository root and output directory set to `dist`.
