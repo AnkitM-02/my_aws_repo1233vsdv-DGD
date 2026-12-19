@@ -1,31 +1,35 @@
 import { useEffect, useMemo, useState } from 'react';
 
-const starterTasks = [
-  { id: 1, title: 'Make a fresh cup of coffee', category: 'Personal', done: true },
-  { id: 2, title: 'Review React state and props', category: 'Learning', done: false },
-  { id: 3, title: 'Build a reusable task card', category: 'Learning', done: false },
-  { id: 4, title: 'Take a short screen break', category: 'Personal', done: false },
-];
 const filters = ['All', 'Active', 'Completed'];
 
-function readTasks() {
-  try {
-    const saved = localStorage.getItem('daylight-tasks');
-    return saved ? JSON.parse(saved) : starterTasks;
-  } catch {
-    return starterTasks;
-  }
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+  });
+  if (response.status === 204) return null;
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'The request could not be completed.');
+  return data;
 }
 
 function App() {
-  const [tasks, setTasks] = useState(readTasks);
+  const [tasks, setTasks] = useState([]);
   const [filter, setFilter] = useState('All');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Learning');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    localStorage.setItem('daylight-tasks', JSON.stringify(tasks));
-  }, [tasks]);
+    let active = true;
+    apiRequest('/api/tasks')
+      .then((items) => { if (active) setTasks(items); })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const completedCount = tasks.filter((task) => task.done).length;
   const activeCount = tasks.length - completedCount;
@@ -38,20 +42,55 @@ function App() {
     weekday: 'long', month: 'long', day: 'numeric',
   }).format(new Date());
 
-  function addTask(event) {
+  async function addTask(event) {
     event.preventDefault();
     const cleanTitle = title.trim();
-    if (!cleanTitle) return;
-    setTasks((current) => [{ id: Date.now(), title: cleanTitle, category, done: false }, ...current]);
-    setTitle('');
+    if (!cleanTitle || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const task = await apiRequest('/api/tasks', {
+        method: 'POST', body: JSON.stringify({ title: cleanTitle, category }),
+      });
+      setTasks((current) => [task, ...current]);
+      setTitle('');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function toggleTask(id) {
-    setTasks((current) => current.map((task) => task.id === id ? { ...task, done: !task.done } : task));
+  async function toggleTask(task) {
+    setError('');
+    try {
+      const updated = await apiRequest(`/api/tasks/${task.id}`, {
+        method: 'PATCH', body: JSON.stringify({ done: !task.done }),
+      });
+      setTasks((current) => current.map((item) => item.id === updated.id ? updated : item));
+    } catch (requestError) {
+      setError(requestError.message);
+    }
   }
 
-  function deleteTask(id) {
-    setTasks((current) => current.filter((task) => task.id !== id));
+  async function deleteTask(id) {
+    setError('');
+    try {
+      await apiRequest(`/api/tasks/${id}`, { method: 'DELETE' });
+      setTasks((current) => current.filter((task) => task.id !== id));
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function clearCompleted() {
+    setError('');
+    try {
+      await apiRequest('/api/tasks/completed', { method: 'DELETE' });
+      setTasks((current) => current.filter((task) => !task.done));
+    } catch (requestError) {
+      setError(requestError.message);
+    }
   }
 
   return (
@@ -78,8 +117,10 @@ function App() {
       <section className="board" aria-labelledby="tasks-heading">
         <div className="board-heading">
           <div><p className="eyebrow">Your workspace</p><h2 id="tasks-heading">Today’s tasks <span className="count-pill">{activeCount}</span></h2></div>
-          <button className="text-button" type="button" onClick={() => setTasks((current) => current.filter((task) => !task.done))} disabled={!completedCount}>Clear completed</button>
+          <button className="text-button" type="button" onClick={clearCompleted} disabled={!completedCount}>Clear completed</button>
         </div>
+
+        {error && <p className="error-message" role="alert">{error} Make sure the backend server is running.</p>}
 
         <form className="add-form" onSubmit={addTask}>
           <label className="sr-only" htmlFor="task-title">Task name</label>
@@ -88,7 +129,7 @@ function App() {
           <select id="task-category" value={category} onChange={(event) => setCategory(event.target.value)}>
             <option>Learning</option><option>Personal</option><option>Work</option>
           </select>
-          <button className="add-button" type="submit">Add task <span aria-hidden="true">＋</span></button>
+          <button className="add-button" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Add task'} <span aria-hidden="true">+</span></button>
         </form>
 
         <div className="list-toolbar">
@@ -99,18 +140,19 @@ function App() {
         </div>
 
         <ul className="task-list">
-          {visibleTasks.map((task) => (
+          {loading && <li className="empty-state"><strong>Loading your tasks...</strong></li>}
+          {!loading && visibleTasks.map((task) => (
             <li className={task.done ? 'task-row completed' : 'task-row'} key={task.id}>
-              <button className="check-button" type="button" onClick={() => toggleTask(task.id)} aria-label={task.done ? `Mark ${task.title} as active` : `Complete ${task.title}`} aria-pressed={task.done}>{task.done && <span aria-hidden="true">✓</span>}</button>
+              <button className="check-button" type="button" onClick={() => toggleTask(task)} aria-label={task.done ? `Mark ${task.title} as active` : `Complete ${task.title}`} aria-pressed={task.done}>{task.done && <span aria-hidden="true">✓</span>}</button>
               <span className="task-title">{task.title}</span>
               <span className={`category category-${task.category.toLowerCase()}`}>{task.category}</span>
               <button className="delete-button" type="button" onClick={() => deleteTask(task.id)} aria-label={`Delete ${task.title}`}><span aria-hidden="true">×</span></button>
             </li>
           ))}
-          {visibleTasks.length === 0 && <li className="empty-state"><span className="empty-icon" aria-hidden="true">☀</span><strong>{filter === 'Completed' ? 'Nothing completed yet' : 'You’re all caught up'}</strong><span>{filter === 'Completed' ? 'Finish a task and it will show up here.' : 'Add a task above whenever you’re ready.'}</span></li>}
+          {!loading && !error && visibleTasks.length === 0 && <li className="empty-state"><span className="empty-icon" aria-hidden="true">&#9728;</span><strong>{filter === 'Completed' ? 'Nothing completed yet' : 'You’re all caught up'}</strong><span>{filter === 'Completed' ? 'Finish a task and it will show up here.' : 'Add a task above whenever you’re ready.'}</span></li>}
         </ul>
 
-        <footer className="board-footer"><span>Tip: check off a task to save your progress on this device.</span><span>Built for practice <span aria-hidden="true">✦</span></span></footer>
+        <footer className="board-footer"><span>Tasks are saved by the backend in its SQLite database.</span><span>Built for practice <span aria-hidden="true">✦</span></span></footer>
       </section>
       <p className="page-note">A calm plan for a good day.</p>
     </main>

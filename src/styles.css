@@ -32,12 +32,14 @@ h2 { margin-bottom: 0; font: 700 1.48rem 'Manrope', sans-serif; letter-spacing: 
 .text-button { border: 0; background: transparent; color: #7b8780; font-size: .78rem; }
 .text-button:hover:not(:disabled) { color: #a55049; }
 .text-button:disabled { cursor: default; opacity: .45; }
+.error-message { margin: 16px 0 -8px; padding: 11px 13px; border: 1px solid #f0d4cf; border-radius: 9px; background: #fff6f4; color: #9c493f; font-size: .78rem; }
 .add-form { display: flex; gap: 10px; margin-top: 24px; padding: 8px; border: 1px solid #e5e9e2; border-radius: 12px; background: #fbfcfa; }
 .add-form input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: .87rem; }
 .add-form input::placeholder { color: #a5aea7; }
 .add-form select { width: 116px; border: 0; background: transparent; color: #647269; font-size: .78rem; }
 .add-button { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border: 0; border-radius: 8px; background: var(--green); color: white; font-size: .79rem; font-weight: 600; transition: background .15s, transform .15s; }
 .add-button:hover { transform: translateY(-1px); background: #254a36; }
+.add-button:disabled { cursor: wait; opacity: .7; }
 .add-button span { font-size: 1rem; line-height: .8; }
 .list-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 25px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .filters { display: flex; gap: 5px; }
